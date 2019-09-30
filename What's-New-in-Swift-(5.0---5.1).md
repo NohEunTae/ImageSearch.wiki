@@ -253,19 +253,33 @@ let r3 = dic.compactMapValues { Int($0) }
 
 ~~~
 
+<br/>
+
 # [Character Properties]
 
 * Character의 유용성과 프로그래밍 접근성을 높이기 위해 몇 가지 쿼리 추가 (isWhitespace, isNewline ...)
 
+<br/>
+
+<br/>
+
 # [Support 'less than' operator in compilation conditions]
 
 * if swift(>=4.2) '>=' 연산자만 허용 했었는데, '<'연산자도 허용
+
+<br/>
+
+<br/>
 
 # [Adding isMultiple to BinaryInteger]
 
 * isEven, isOdd, isMultiple를 BinaryInteger Protocol에 추가
 
 * horizontal space 절약을 위함ㅋㅋ
+
+<br/>
+
+<br/>
 
 # [Add Result to the Standard Library]
 
