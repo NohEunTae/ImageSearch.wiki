@@ -168,12 +168,158 @@ let myString = try? String(data: someData, encoding: .utf8)
 let dic = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
 ~~~
 
+# [Handling Future Enum Cases]
+
+* 추후에 enum의 case가 추가될 것을 고려하여 **_@unknown_** 키워드를 만듦
+
+~~~Swift
+
+enum DJ {
+    case et
+    case kim
+}
+
+func printDJ(dj: DJ) {
+    switch dj {
+    case .et:
+        print("this is et")
+    case .kim:
+        print("this is kim")
+    @unkown default:
+        print("??")
+        /* 
+            "default" or "case _"에만 적용가능 (catch-all cases하기 위해)
+            새로운 케이스가 추가되면 warning을 통해 개발자에게 알려줌으로써 해결 유도
+        */
+    }
+}
+
+~~~
+
+# [Enhancing String Literals Delimiters to Support Raw Text]
+
+* String 안에 "와 같이 특수 문자 사용할 경우 # 키워드를 통해 개선
+
+~~~Swift
+
+// Before
+let et = "ET : \"안녕하세요.\""
+
+// Now
+let et = #"ET : "안녕하세요.""#
+print(#""본인"소개: \#(et)"#) // "본인"소개: "안녕하세요."
+
+~~~
+
+# [Introduce compactMap Values to Dictionary]
+
+* Dictionary 버전의 compactMap
+
+~~~Swift
+
+let dic = ["a" : "1", "b": nil, "c": "3"]
+
+//Before
+let r1 = dic.filter { $0.value != nil }.mapValues { $0! }
+let r2 = dic.reduce(into: [String: String]()) { (result, item) in result[item.key] = item.value }
+
+//Now
+let r3 = dic.compactMapValues { $0 }
+
+~~~
+
+~~~Swift
+
+let dic: [String: String] = ["a": "1", "b": "2", "c": "three"]
+
+//Before
+let r1 = dic.mapValues(Int.init).filter { $0.value != nil }.mapValue { $0! }
+let r2 = dic.reduce(into: [String: Int]()) { (result, item) in result[item.key] = Int(item.value) }
+
+//Now
+let r3 = dic.compactMapValues { Int($0) }
+
+~~~
+
+# [count(where:)]
+
+~~~Swift
+
+//Before
+[1, 2, 3, -1, 2].filter({ $0 > 0 }).count
+
+//Now
+[1, 2, 3, -1, 2].count{ $0 > 0 }
+
+~~~
+
+# [Character Properties]
+
+* Character의 유용성과 프로그래밍 접근성을 높이기 위해 몇 가지 쿼리 추가 (isWhitespace, isNewline ...)
+
+# [Support 'less than' operator in compilation conditions]
+
+* if swift(>=4.2) '>=' 연산자만 허용 했었는데, '<'연산자도 허용
+
+# [Adding isMultiple to BinaryInteger]
+
+* isEven, isOdd, isMultiple를 BinaryInteger Protocol에 추가
+
+* horizontal space 절약을 위함ㅋㅋ
+
+# [Add Result to the Standard Library]
+
+~~~Swift
+public enum Result<Value> {
+    case success(Value)
+    case failure(Error)
+
+    /// Returns `true` if the result is a success, `false` otherwise.
+    public var isSuccess: Bool {
+        switch self {
+        case .success:
+            return true
+        case .failure:
+            return false
+    }
+    ...
+
+~~~
+
+* 위 코드는 Alamofire의 Result.swift 이와 흡사한 Result 타입이 Swift Library에 추가되었음
+
+~~~Swift
+/// A value that represents either a success or a failure, including an
+/// associated value in each case.
+
+public enum Result<Success, Failure> where Failure : Error {
+
+    /// A success, storing a `Success` value.
+    case success(Success)
+
+    /// A failure, storing a `Failure` value.
+    case failure(Failure)
+}
+
+URLSession.shared.dataTask(with: url) { (result: Result<(response: URLResponse, data: data), Error>) in
+    switch result {
+    case let .success(success):
+        handleResponse(success.response, data: success.data)
+    case let .error(error):
+        handleError(error)
+    }
+}
+~~~
 
 # 참고
 
 [https://zeddios.tistory.com/650](https://zeddios.tistory.com/650)
 
+[https://zeddios.tistory.com/680?category=685736](https://zeddios.tistory.com/680?category=685736)
+
 [https://github.com/apple/swift-evolution/blob/master/proposals/0230-flatten-optional-try.md](https://github.com/apple/swift-evolution/blob/master/proposals/0230-flatten-optional-try.md)
 
 
 [https://nshipster.com/propertywrapper/#auditing-property-access](https://nshipster.com/propertywrapper/#auditing-property-access)
+
+[https://developer.apple.com/videos/play/wwdc2019/402/](https://developer.apple.com/videos/play/wwdc2019/402/)
