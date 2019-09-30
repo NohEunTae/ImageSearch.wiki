@@ -545,7 +545,7 @@ quine.title // "@propertyWrapper" (still no leading or tailing spaces)
 
 ## Changing Synthesized Equality and Comparison Semantics
 
-> f.e 대소문자를 구별하지 않는 문자열 비교처럼 다른 equality semantics를 원할 경우
+**_f.e 대소문자를 구별하지 않는 문자열 비교처럼 다른 equality semantics를 원할 경우_**
 
 * 기존 방안
     1. 항상 lowercased()의 결과를 이용해서 비교하는 방법. (이런 수동 작업은 버그를 만들 가능성이 큼)
@@ -670,6 +670,98 @@ class ExpenseReport {
 * Related Ideas
     1. 값을 읽거나 쓸 때마다 시간을 기록하는 @Audited
     2. 값을 읽을 때마다 설정된 숫자값을 나누는 @Decaying
+
+
+## Limitations
+
+**< Properties can't Participate in Error Handling // 프로퍼티는 에러 핸들링하기 적합하지 않음 >** 
+
+속성에는 getter / setter가 모두 있으므로 오류처리를 추가할 경우, 예외적인 상황에 대해 고려할 때 올바른 설계가 무엇인지 완전히 알 수 없음.
+
+해결법...
+1. 조용히 무시하기...
+2. fatalError()로 표기...
+
+> f.e. @Versioned 프로퍼티 래퍼를 확장해서, 이전에 denied 였던 적이 있다면, 후에 .approved 상태 될 수 없도록 하고 싶다면, 가장 좋은 방법은 fatalError()를 쓰는 방법인데, 이는 앱에 적합하지 않음.
+
+~~~Swift
+
+class ExpenseReport {
+    @Versioned var state: State = .submitted {
+        willSet {
+            if newValue == .approved, $state.timestampedValues.map { $0.1 }.contains(.denied) {
+                fatalError("J'Accuse!")
+            }
+        }
+    }
+}
+
+var tripExpenses = ExpenseReport()
+tripExpenses.state = .denied
+tripExpenses.state = .approved // Fatal error: "J'Accuse!"
+
+~~~
+
+<br/>
+
+**< Wrapped Properties Can't Be Aliased // Wrapped Property는 별칭(aliased)으로 사용할 수 없음 >**
+
+~~~Swift
+
+typealias UnitInterval = Clamping(0...1) // X
+
+let UnitInterval = Clamping(0...1)
+struct Solution { @UnitInterval var pH: Double } // X
+
+~~~
+
+* 많은 코드 복제를 일으킬 여지가 있음 (잘못된 추상화를 피하기 위해 어느 정도는 감수할 수 있음...)
+
+<br/>
+
+**< Property Wrappers Are Difficult To Compose // 구성하기 까다로움 >**
+
+* Property Wrapper의 조합은 상호적인 동작이 아니라 선언하는 순서에 따라 동작의 차이를 보임.
+
+<br/>
+
+**< Property Wrappers Aren't First-Class Dependent Types //종속 유형이 아님 >**
+
+* 종속 타입은 값에 따라 타입이 결정되는 것
+
+> f.e. 후자가 전자에 비해 큰 정수 쌍, 소수를 가진 배열 = 값에 따라 타입 정의가 달라지므로 종속 타입
+
+* Swift가 종속 유형에 대한 자원이 부족한 것은 이러한 보증이 런타임에 시행되어야 한다는 것을 의미.
+
+> f.e. Property Wrapper를 사용해서 값이 가능한 제약조건이 있는 새로운 타입을 정의할 수 없음
+
+~~~Swift
+
+typealias pH = @Clamping(0...14) Double // X
+
+~~~
+
+> Property Wrapper를 사용해서 Collection의 Key 또는 Value를 설정할 수 없음
+
+~~~Swift
+
+enum HTTP {
+    struct Request {
+        var headers: [@CaseInsensitive String: String] // X
+    }
+}
+
+~~~
+
+<br/>
+
+**< Property Wrappers Further Complicate Swift >**
+
+* Swift는 Objective-C보다 훨씬 더 복잡한 언어
+
+* Swift에서 @prefix의 폭증(Swift 4: @dynamicMemberLookup, @dynamicCallable, Swift for Tensorflow: @differentiable, @memberwise ...)으로 인해 Swift API 문서만으로 이해하기가 점점 더 어려워지고 있음
+
+<br/>
 
 # 참고
 
