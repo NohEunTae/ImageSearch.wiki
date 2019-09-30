@@ -315,6 +315,8 @@ public enum Result<Success, Failure> where Failure : Error {
     case failure(Failure)
 }
 
+
+/// 이런 방식으로 활용 가능
 URLSession.shared.dataTask(with: url) { (result: Result<(response: URLResponse, data: data), Error>) in
     switch result {
     case let .success(success):
