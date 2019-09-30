@@ -327,11 +327,357 @@ URLSession.shared.dataTask(with: url) { (result: Result<(response: URLResponse, 
 }
 ~~~
 
+<br/>
+
+# [Synthesize default values for the member wise initializer]
+
+* 현재 class는 default initializer를 제공하는 것 처럼, 프로퍼티가 옵셔널 혹은 default값을 가지고 있을 경우 이를 제외한 initializer를 제공
+
+
+~~~Swift
+
+struct Person {
+    var name: String = "ET"
+    var age: Int
+}
+
+let et = Person(age: 100)
+
+~~~
+
+<br/>
+
+# [Static and class subscript]
+
+* static subscript, class subscript를 허용
+
+~~~Swift
+
+struct TimesTable {
+    static var multiplier: Int = 3
+    static subscript(index: Int) -> Int {
+        return TimesTable.multiplier * index
+    }
+}
+
+let threeTimesTable = TimesTable()
+print("size times three is \(TimesTable[6])")
+// Prints "size times three is 18"
+
+~~~
+
+# [Implicit returns from single-expression functions]
+
+* computed property의 경우 대부분 single-expression인데, 이 경우 return 생략 가능
+
+~~~Swift
+
+struct Music {
+    var name: String { "Stay" }
+}
+
+~~~
+
+# [Matching optional enums against non-optional values]
+
+~~~Swift
+
+enum Book {
+    case fiction, magazine, essay
+}
+
+let book: Book? = .fiction
+
+switch book {
+case .fiction: ()
+case .magazine:()
+case .essay   :()    
+}
+
+/* 
+Compile Error!
+Enum case 'fiction' not found in type 'Book?'
+Enum case 'magazine' not found in type 'Book?'
+Enum case 'essay' not found in type 'Book?'
+*/
+
+//Before
+switch book { // or forced unwrapping
+case .fiction?: ()
+case .magazine?:()
+case .essay?:   ()
+case .none:      ()
+}
+
+//Now
+switch book {
+case .fiction: ()
+case .magazine:()
+case .essay:   ()
+case .none:    ()
+}
+
+~~~
+
+# [Opaque Result Types]
+
+* function에 정확한 return type을 지정하는 대신, 준수하는 protocol을 선언하여 concrete return type을 숨길 수 있음 (some)
+
+~~~Swift
+
+struct ContentView: View {
+    var body: some View { // View는 Protocol
+        Text("Hello world")
+    }
+}
+
+~~~
+
+# [Property wrapper]
+
+* 반복적으로 나타나는 property 구현 패턴에 대한 집합을 컴파일러에 하드코딩하는 대신, 이러한 패턴을 라이브러리로 정의할 수 있는 일반적인 메커니즘을 제공하는 것
+
+* @키워드를 사용하며, SwiftUI에서 @State, @Binding, @EnvironmentObject 등의 많은 Property wrapper를 사용하는 것으로 보아 앞으로는 @키워드로 가득찬 Swift가 될 것이라고 생각됨
+
+* 언제 사용할까? (추천 목록?)
+    1. Constraining Values : 제약 값
+    2. Transforming Values on Property Assignment : 속성 할당과 변환
+    3. Changing Synthesized Equality and Comparison Semantics : 합성 동등 및 비교 의미 변경
+    4. Auditing Property Access : 속성 접근 감시
+
+## Constraining Values
+
+~~~Swift
+
+@propertyWrapper
+struct Clamping<Value: Comparable> {
+    var value: Value
+    let range: ClosedRange<Value>
+
+    init(initialValue value: Value, _ range: ClosedRange<Value> {
+        precondition(range.contains(value))
+        self.value = value
+        self.range = range
+    }
+
+    var wrappedValue: Value {
+        get { value }
+        set { value = min(max(range.lowerCount, newValue), range.upperBound) }
+    }
+}
+
+~~~
+
+* 값을 규제함으로써 보장할 수 있다.
+
+* Related Ideas
+    1. 양수, 음수가 아닌 정수임을 보장하는 @Positive / @NonNegative
+    2. 숫자 값이 0이 아님을 보장하는 @NonZero
+    3. 할당할 수 있는 값을 제한하는 @Validated 또는 @Whitelisted / @Blacklisted
+
+## Transforming Values on Property Assignment
+
+* 문자열 공백 처리 등과 같은 변환
+
+~~~Swift
+
+import Foundation
+
+URL(string: " https://nshipster.com") // nil (!)
+ISO0860DateFormatter().date(from: " 2019-06-24") // nil (!)
+let words = " Hello, world".components(separatedBy: .whitespaces)
+words.count // 3 (!)
+
+
+// 생각해볼 수 있는 접근 방법 1) willSet
+struct Post {
+    var title: String {
+        willSet {
+            title = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            /* 이미 사용 중인 값을 변경하는 데에는 사용할 수 없음 */
+        }
+    }
+}
+
+// 생각해볼 수 있는 접근 방법 2) didSet
+struct Post {
+    var title: String {
+        didSet {
+            self.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            /* 초기화 시점엔 호출되지 않음... */
+            /* + didSet에서 프로퍼티 설정해도 콜백이 다시 호출되지 않은 무한루프 걱정하지 않아도 됨 */
+        }
+    }
+}
+
+// 적합한 해결방법 : propertyWrapper
+
+@propertyWrapper
+struct Trimmed {
+    private(set) var value: String = ""
+
+    var wrappedValue: String {
+        get { value }
+        set { value = newValue.trimmeingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    init(initialValue: String) {
+        self.wrappedValue = initialValue
+    }
+}
+
+struct Post {
+    @Trimmed var title: String
+}       
+
+let quine = Post(title: " Swift Property Wrappers ")
+quine.title // "Swift Property Wrappers" (no leading or tailing spaces)
+
+quine.title = " @propertyWrapper "
+quine.title // "@propertyWrapper" (still no leading or tailing spaces)
+
+~~~
+
+* Related Ideas
+    1. 문자열에 ICU transforms을 적용하는 @Transformed
+    2. 사용자 정의 normalization form을 제공하는 @Normalized
+    3. 가장 가까운 1/2지점까지 반올림 처럼 정밀한 중간값을 추적하는 @Quantized / @Rounded / @Trancated
+
+## Changing Synthesized Equality and Comparison Semantics
+
+> f.e 대소문자를 구별하지 않는 문자열 비교처럼 다른 equality semantics를 원할 경우
+
+* 기존 방안
+    1. 항상 lowercased()의 결과를 이용해서 비교하는 방법. (이런 수동 작업은 버그를 만들 가능성이 큼)
+    2. CaseInsensitive처럼 새로운 타입을 정의하고 문자열 값을 래핑하는 방법. (하지만 기능적인 추가 작업이 많이 들어감)
+    3. custom comparator를 만드는 방법. (== 연산자보다 명확한 것은 없음.)
+
+* propertyWrapper를 사용하여 매력적으로 해결하기
+
+~~~Swift
+
+@propertyWrapper
+struct CaseInsensitive<Value: StringProtocol> {
+    var wrappedValue: Value
+}
+
+extension CaseInsensitive: Comparable {
+    private func compare(_ other: CaseInsensitive) -> ComparisonResult {
+        return wrappedValue.caseInsensitiveCompare(other.wrappedValue)
+    }
+
+    static func == (lhs: CaseInsensitive, rhs: CaseInsensitive) -> Bool {
+        return lhs.compare(rhs) == .orderedSame
+    }
+
+    static func < (lhs: CaseInsensitive, rhs: CaseInsensitive) -> Bool {
+        return lhs.compare(rhs) == .orderedAscending
+    }
+
+    static func > (lhs: CaseInsensitive, rhs: CaseInsensitive) -> Bool {
+        return lhs.compare(rhs) == .orderedDescending
+    }
+}
+
+let hello: String = "hello"
+let HELLO: String = "HELLO"
+
+hello == HELLO // false
+CaseInsensitive(wrappedValue: hello) == CaseInsensitive(wrappedValue: HELLO) // true
+
+struct Account: Equatable {
+    @CaseInsensitive var name: String
+    
+    init(name: String) {
+        $name = CaseInsensitive(wrappedValue: name)
+    }
+}
+
+var johnny = Account(name: "johnny")
+let JOHNNY = Account(name: "JOHNNY")
+let jane = Account(name: "Jane")
+
+johnny == JOHNNY // true
+johnny == Jane // false
+
+johnny.name == JOHNNY.name // false
+
+johnny.name = "Johnny"
+johnny.name // Johnny
+
+
+/*
+
+Account 객체는 name 프로퍼티를 대소문자를 구분하지 않는 비교를 통해 동일성 검사.
+name 프로퍼티를 가져오거나 설정하려고 하면 진정한 의미의 String이 됨
+Swift4 이후 컴파일러는 특정 타입의 모든 저장 프로퍼티가 Equatable을 따르고, 해당 타입 또한 Equatable를 선언하면 그 탕비에 대해선 자동으로 Equatable를 준수하도록 해줌.
+
+// Synthesized by Swift Compiler
+extension Account: Equatable {
+    static func == (lhs: Account, rhs: Account) -> Bool {
+        lhs.$name == rhs.$name
+    }
+}
+
+*/
+
+~~~
+
+* Related Ideas
+    1. "①"과 "1" 처럼 래핑된 문자열을 동일한 것으로 간주하는 @CompatibilityEquivalence
+    2. 부동소수점 타입에 대한 equality semantic을 정제하는 @Approximate
+    3. 카드놀이의 .ace를 상황에 따라 가장 높거나 가장 낮은 카드로 취급하는 것처럼 엄격한 순서를 정의하는 기능을 하는 @Ranked
+
+
+## Auditing Property Access
+
+* 누가 언제 어떤 기록에 접근할 수 있는지와 같은 특정 동작을 규정하거나 시간에 따른 form의 변경 사항을 규정하는 것이 비즈니스 요구사항일 수 있음
+
+* 일반적으로 앱에서 수행하는 동작은 아님. 대부분의 비즈니스 로직은 서버에 정의되어있고, 대부분 그게 맞다고 생각함. 하지만 이 경우는 property wrapper라는 안경을 끼고 봤을 때, 매력적인 use case가 될 수 있음
+
+~~~Swift
+
+@propertyWrapper
+struct Versioned<Value> {
+    private var value: Value
+    private(set) var timestampedValues: [(Date, Value)] = []
+
+    var wrappedValue: Value {
+        get { value }
+        set {
+            defer { timestampedValues.append((Date(), value)) }
+            value = newValue
+        }
+    }
+
+    init(initialValue value: Value) {
+        self.wrappedValue = value
+    }
+}
+
+class ExpenseReport {
+    enum State { case submitted, received, approved, denied }
+    
+    @Versioned var state: State = .submitted
+}
+
+/*
+가상의 ExpenseReport 클래스는 문서 처리에 대한 상태 변경을 추적하기 위해 @Versioned으로 선언된 state를 감싸고 있음
+*/   
+
+~~~
+
+* Related Ideas
+    1. 값을 읽거나 쓸 때마다 시간을 기록하는 @Audited
+    2. 값을 읽을 때마다 설정된 숫자값을 나누는 @Decaying
+
 # 참고
 
 [https://zeddios.tistory.com/650](https://zeddios.tistory.com/650)
 
 [https://zeddios.tistory.com/680?category=685736](https://zeddios.tistory.com/680?category=685736)
+
+[https://zeddios.tistory.com/771](https://zeddios.tistory.com/771)
 
 [https://github.com/apple/swift-evolution/blob/master/proposals/0230-flatten-optional-try.md](https://github.com/apple/swift-evolution/blob/master/proposals/0230-flatten-optional-try.md)
 
